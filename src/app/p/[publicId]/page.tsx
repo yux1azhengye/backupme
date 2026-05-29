@@ -44,6 +44,8 @@ export default function ChatPage() {
   async function send() {
     const text = input.trim();
     if (!text || sending) return;
+    // 发给服务端的上下文 = 当前屏幕上已有、带内容的轮次（不含本条）
+    const historyForApi = messages.filter((m) => m.content.trim());
     setInput('');
     setSending(true);
     setMessages((m) => [...m, { role: 'user', content: text }, { role: 'assistant', content: '' }]);
@@ -52,7 +54,7 @@ export default function ChatPage() {
       const res = await fetch(`/api/chat/${publicId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId, message: text }),
+        body: JSON.stringify({ sessionId, message: text, history: historyForApi }),
       });
       if (!res.ok || !res.body) throw new Error();
       const reader = res.body.getReader();

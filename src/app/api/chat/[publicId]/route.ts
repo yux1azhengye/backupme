@@ -5,19 +5,41 @@ import { buildChatSystemPrompt } from '@/lib/prompts';
 
 export const maxDuration = 120;
 
+type Turn = { role: 'user' | 'assistant'; content: string };
+
 async function persistMessage(
   personaId: string,
   sessionId: string,
   role: 'user' | 'assistant',
   content: string,
 ) {
-  try {
-    await prisma.chatMessage.create({
-      data: { personaId, sessionId, role, content },
-    });
-  } catch (e) {
-    console.error('[chat] persist failed', role, e);
+  const text = content.trim();
+  if (!text) return;
+  await prisma.chatMessage.create({
+    data: { personaId, sessionId, role, content: text },
+  });
+}
+
+function parseClientHistory(raw: unknown): Turn[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Turn[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const role = (item as { role?: string }).role;
+    const content = (item as { content?: string }).content;
+    if ((role !== 'user' && role !== 'assistant') || typeof content !== 'string') continue;
+    const text = content.trim();
+    if (!text) continue;
+    out.push({ role, content: text });
   }
+  return out;
+}
+
+function buildTurns(dbRows: { role: string; content: string }[], clientTurns: Turn[]): Turn[] {
+  if (clientTurns.length > 0) return clientTurns;
+  return dbRows
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
 }
 
 export async function POST(
@@ -28,6 +50,7 @@ export async function POST(
   const body = await req.json().catch(() => ({}));
   const sessionId = (body?.sessionId ?? '').toString();
   const message = (body?.message ?? '').toString().trim();
+  const clientHistory = parseClientHistory(body?.history);
 
   if (!sessionId || !message) {
     return new Response(JSON.stringify({ error: 'bad request' }), { status: 400 });
@@ -39,20 +62,32 @@ export async function POST(
   }
 
   const profile = parseProfile(persona.profile);
-  const history = await prisma.chatMessage.findMany({
-    where: { personaId: persona.id, sessionId },
-    orderBy: { createdAt: 'asc' },
-    take: 20,
-  });
+
+  // 先落库本条用户消息，再拉历史（同一会话内按时间顺序）
+  try {
+    await persistMessage(persona.id, sessionId, 'user', message);
+  } catch (e) {
+    console.error('[chat] persist user failed', e);
+  }
+
+  let dbRows: { role: string; content: string }[] = [];
+  try {
+    dbRows = await prisma.chatMessage.findMany({
+      where: { personaId: persona.id, sessionId },
+      orderBy: { createdAt: 'asc' },
+      take: 40,
+    });
+  } catch (e) {
+    console.error('[chat] load history failed', e);
+  }
+
+  const priorTurns = buildTurns(dbRows, clientHistory).filter((t) => t.content !== message);
 
   const messages: ChatMsg[] = [
     { role: 'system', content: buildChatSystemPrompt(persona.displayName, profile) },
-    ...history.map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content })),
+    ...priorTurns.map((t) => ({ role: t.role, content: t.content })),
     { role: 'user', content: message },
   ];
-
-  // 不阻塞流式响应；写库失败也不影响本次对话
-  void persistMessage(persona.id, sessionId, 'user', message);
 
   const llm = getLLMClient();
   const encoder = new TextEncoder();
@@ -75,7 +110,11 @@ export async function POST(
         full = full || fallback;
       } finally {
         controller.close();
-        void persistMessage(persona.id, sessionId, 'assistant', full);
+        try {
+          await persistMessage(persona.id, sessionId, 'assistant', full);
+        } catch (e) {
+          console.error('[chat] persist assistant failed', e);
+        }
       }
     },
   });
