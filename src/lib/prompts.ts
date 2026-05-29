@@ -36,7 +36,9 @@ export function buildDistillMessages(pairs: QA[]): ChatMsg[] {
         `其中：summary 是"我是谁"的概述；personality 是性格特质；values 是价值观与在意/反感的东西；` +
         `voice 要尽量还原 TA 的说话风格、口头禅、常用词、语气（这是像不像的关键）；` +
         `experiences 是可以聊的经历/故事（可带话题标签）；stances 是对各类话题的态度；` +
-        `boundaries 是 TA 不愿谈或敏感、对话时应回避的话题。只输出 JSON，不要任何额外文字。`,
+        `boundaries 是 TA 不愿谈或敏感、对话时应回避的话题。` +
+        `每个字段必须是**非空字符串**（不要用数组或嵌套对象）；experiences 用一段话列出可聊的经历/故事。` +
+        `只输出 JSON，不要 markdown 代码块或任何额外文字。`,
     },
     { role: 'user', content: renderQA(pairs) },
   ];

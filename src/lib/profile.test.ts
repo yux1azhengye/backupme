@@ -39,4 +39,17 @@ describe('parseProfile', () => {
   it('throws on invalid JSON', () => {
     expect(() => parseProfile('not json')).toThrow(/JSON/);
   });
+
+  it('parses JSON wrapped in markdown fences', () => {
+    expect(parseProfile('```json\n' + JSON.stringify(valid) + '\n```')).toEqual(valid);
+  });
+
+  it('coerces experiences array into a string', () => {
+    const withArray = {
+      ...valid,
+      experiences: [{ topic: '工作', story: '裸辞过一次' }],
+    };
+    const p = parseProfile(JSON.stringify(withArray));
+    expect(p.experiences).toContain('裸辞');
+  });
 });
