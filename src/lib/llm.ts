@@ -20,7 +20,10 @@ export interface LLMClient {
 }
 
 const DEEPSEEK_URL = 'https://api.deepseek.com/v1/chat/completions';
-const MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro';
+/** 蒸馏 / 追问等非流式任务 */
+const COMPLETE_MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro';
+/** 访客对话流式（v4-pro 流式只有 reasoning_content，需用 chat 模型） */
+const STREAM_MODEL = process.env.DEEPSEEK_CHAT_MODEL ?? 'deepseek-chat';
 
 function extractContent(data: unknown): string {
   const msg = (data as { choices?: { message?: { content?: string } }[] })?.choices?.[0]?.message;
@@ -29,13 +32,31 @@ function extractContent(data: unknown): string {
   throw new Error('DeepSeek returned no content');
 }
 
+function extractStreamDelta(json: unknown): string {
+  const delta = (json as { choices?: { delta?: { content?: string | null; reasoning_content?: string | null } }[] })
+    ?.choices?.[0]?.delta;
+  if (!delta) return '';
+  if (typeof delta.content === 'string' && delta.content.length > 0) return delta.content;
+  // v4-pro 等模型可能只推 reasoning_content；对话场景应使用 STREAM_MODEL，此处作兜底
+  if (typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
+    return delta.reasoning_content;
+  }
+  return '';
+}
+
 export function createDeepSeekClient(apiKey: string): LLMClient {
   async function call(
     messages: ChatMsg[],
-    opts: { json: boolean; stream: boolean; thinking: boolean; reasoningEffort: string },
+    opts: {
+      model: string;
+      json: boolean;
+      stream: boolean;
+      thinking: boolean;
+      reasoningEffort: string;
+    },
   ) {
     const body: Record<string, unknown> = {
-      model: MODEL,
+      model: opts.model,
       messages,
       stream: opts.stream,
     };
@@ -59,6 +80,7 @@ export function createDeepSeekClient(apiKey: string): LLMClient {
   return {
     async complete(messages, opts) {
       const res = await call(messages, {
+        model: COMPLETE_MODEL,
         json: opts?.json ?? false,
         stream: false,
         thinking: opts?.thinking ?? false,
@@ -73,13 +95,15 @@ export function createDeepSeekClient(apiKey: string): LLMClient {
 
     async *stream(messages) {
       const res = await call(messages, {
+        model: STREAM_MODEL,
         json: false,
         stream: true,
         thinking: false,
         reasoningEffort: 'high',
       });
       if (!res.ok || !res.body) {
-        throw new Error(`DeepSeek stream error ${res.status}`);
+        const detail = await res.text().catch(() => '');
+        throw new Error(`DeepSeek stream error ${res.status}: ${detail}`);
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -97,8 +121,8 @@ export function createDeepSeekClient(apiKey: string): LLMClient {
           if (payload === '[DONE]') return;
           try {
             const json = JSON.parse(payload);
-            const delta = json?.choices?.[0]?.delta?.content;
-            if (typeof delta === 'string' && delta.length > 0) yield delta;
+            const delta = extractStreamDelta(json);
+            if (delta.length > 0) yield delta;
           } catch {
             // 忽略不完整/无关的 SSE 行
           }

@@ -3,6 +3,23 @@ import { getLLMClient, type ChatMsg } from '@/lib/llm';
 import { parseProfile } from '@/lib/profile';
 import { buildChatSystemPrompt } from '@/lib/prompts';
 
+export const maxDuration = 120;
+
+async function persistMessage(
+  personaId: string,
+  sessionId: string,
+  role: 'user' | 'assistant',
+  content: string,
+) {
+  try {
+    await prisma.chatMessage.create({
+      data: { personaId, sessionId, role, content },
+    });
+  } catch (e) {
+    console.error('[chat] persist failed', role, e);
+  }
+}
+
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ publicId: string }> },
@@ -34,10 +51,8 @@ export async function POST(
     { role: 'user', content: message },
   ];
 
-  // 先持久化访客消息
-  await prisma.chatMessage.create({
-    data: { personaId: persona.id, sessionId, role: 'user', content: message },
-  });
+  // 不阻塞流式响应；写库失败也不影响本次对话
+  void persistMessage(persona.id, sessionId, 'user', message);
 
   const llm = getLLMClient();
   const encoder = new TextEncoder();
@@ -50,16 +65,17 @@ export async function POST(
           full += chunk;
           controller.enqueue(encoder.encode(chunk));
         }
-      } catch {
+        if (!full.trim()) {
+          throw new Error('empty stream from DeepSeek');
+        }
+      } catch (e) {
+        console.error('[chat] stream error', e);
         const fallback = '（我这会儿走神了，再说一次？）';
         if (full === '') controller.enqueue(encoder.encode(fallback));
         full = full || fallback;
       } finally {
         controller.close();
-        // 流结束后持久化分身回复
-        await prisma.chatMessage.create({
-          data: { personaId: persona.id, sessionId, role: 'assistant', content: full },
-        });
+        void persistMessage(persona.id, sessionId, 'assistant', full);
       }
     },
   });
