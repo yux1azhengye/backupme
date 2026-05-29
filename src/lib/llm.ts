@@ -19,11 +19,12 @@ export interface LLMClient {
   stream(messages: ChatMsg[]): AsyncIterable<string>;
 }
 
+/** OpenAI 兼容端点，见 https://api.deepseek.com */
 const DEEPSEEK_URL = 'https://api.deepseek.com/v1/chat/completions';
-/** 蒸馏 / 追问等非流式任务 */
-const COMPLETE_MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro';
-/** 访客对话流式（v4-pro 流式只有 reasoning_content，需用 chat 模型） */
-const STREAM_MODEL = process.env.DEEPSEEK_CHAT_MODEL ?? 'deepseek-chat';
+/** 蒸馏（思考模式） */
+const DISTILL_MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro';
+/** 访客对话流式、AI 追问等轻量任务（非思考；对应原 deepseek-chat，2026/07/24 起请用 v4-flash） */
+const FAST_MODEL = process.env.DEEPSEEK_CHAT_MODEL ?? 'deepseek-v4-flash';
 
 function extractContent(data: unknown): string {
   const msg = (data as { choices?: { message?: { content?: string } }[] })?.choices?.[0]?.message;
@@ -37,7 +38,7 @@ function extractStreamDelta(json: unknown): string {
     ?.choices?.[0]?.delta;
   if (!delta) return '';
   if (typeof delta.content === 'string' && delta.content.length > 0) return delta.content;
-  // v4-pro 等模型可能只推 reasoning_content；对话场景应使用 STREAM_MODEL，此处作兜底
+  // v4-pro 思考模式流式可能只推 reasoning_content；对话请用 v4-flash，此处作兜底
   if (typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
     return delta.reasoning_content;
   }
@@ -79,11 +80,12 @@ export function createDeepSeekClient(apiKey: string): LLMClient {
 
   return {
     async complete(messages, opts) {
+      const thinking = opts?.thinking ?? false;
       const res = await call(messages, {
-        model: COMPLETE_MODEL,
+        model: thinking ? DISTILL_MODEL : FAST_MODEL,
         json: opts?.json ?? false,
         stream: false,
-        thinking: opts?.thinking ?? false,
+        thinking,
         reasoningEffort: opts?.reasoningEffort ?? 'high',
       });
       if (!res.ok) {
@@ -95,7 +97,7 @@ export function createDeepSeekClient(apiKey: string): LLMClient {
 
     async *stream(messages) {
       const res = await call(messages, {
-        model: STREAM_MODEL,
+        model: FAST_MODEL,
         json: false,
         stream: true,
         thinking: false,

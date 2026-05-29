@@ -11,7 +11,7 @@
 
 ## 技术栈
 
-Next.js · TypeScript · Tailwind · Prisma + SQLite · DeepSeek（服务端调用）
+Next.js · TypeScript · Tailwind · Prisma + SQLite · DeepSeek（服务端调用，`deepseek-v4-pro` 蒸馏 / `deepseek-v4-flash` 对话）
 
 ## 测试
 

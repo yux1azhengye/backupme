@@ -3,7 +3,6 @@
  * 用法: npx tsx --env-file=.env scripts/redistill.ts [personaId]
  */
 import { writeFileSync } from 'node:fs';
-import { PrismaClient } from '@prisma/client';
 import { prisma } from '../src/lib/prisma';
 import { getLLMClient } from '../src/lib/llm';
 import { distill } from '../src/lib/pipeline';
@@ -21,7 +20,7 @@ async function main() {
   });
   if (rows.length === 0) throw new Error('No answers in database');
 
-  console.log(`Re-distilling「${persona.displayName}」(${rows.length} answers) with ${process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro'}...`);
+  console.log(`Re-distilling「${persona.displayName}」(${rows.length} answers) with ${process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro'} (thinking)...`);
 
   const answers = rows.map((r) => ({
     dimension: r.dimension as Dimension,
