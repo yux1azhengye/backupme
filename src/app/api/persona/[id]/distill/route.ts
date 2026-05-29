@@ -5,6 +5,9 @@ import { distill, type AnswerInput } from '@/lib/pipeline';
 import { TOTAL_QUESTIONS } from '@/lib/plan';
 import type { Dimension } from '@/lib/types';
 
+/** 蒸馏 + thinking 可能较慢 */
+export const maxDuration = 300;
+
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ id: string }> },
@@ -12,12 +15,13 @@ export async function POST(
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
   const token = body?.token ?? '';
+  const force = body?.force === true;
 
   const persona = await prisma.persona.findUnique({ where: { id } });
   if (!persona || persona.creatorToken !== token) {
     return NextResponse.json({ error: 'not found' }, { status: 404 });
   }
-  if (persona.status === 'completed' && persona.profile) {
+  if (persona.status === 'completed' && persona.profile && !force) {
     return NextResponse.json({ publicId: persona.publicId });
   }
   if (persona.answeredCount < TOTAL_QUESTIONS) {

@@ -5,47 +5,79 @@ export interface ChatMsg {
   content: string;
 }
 
+export interface CompleteOptions {
+  json?: boolean;
+  /** 启用 deepseek-v4-pro 思考模式（蒸馏等重任务建议开启） */
+  thinking?: boolean;
+  reasoningEffort?: 'low' | 'medium' | 'high';
+}
+
 export interface LLMClient {
   /** 一次性补全。json=true 时要求模型返回 JSON 对象。 */
-  complete(messages: ChatMsg[], opts?: { json?: boolean }): Promise<string>;
+  complete(messages: ChatMsg[], opts?: CompleteOptions): Promise<string>;
   /** 流式补全，逐段产出文本增量。 */
   stream(messages: ChatMsg[]): AsyncIterable<string>;
 }
 
 const DEEPSEEK_URL = 'https://api.deepseek.com/v1/chat/completions';
-const MODEL = 'deepseek-chat';
+const MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro';
+
+function extractContent(data: unknown): string {
+  const msg = (data as { choices?: { message?: { content?: string } }[] })?.choices?.[0]?.message;
+  const content = msg?.content;
+  if (typeof content === 'string' && content.trim() !== '') return content;
+  throw new Error('DeepSeek returned no content');
+}
 
 export function createDeepSeekClient(apiKey: string): LLMClient {
-  async function call(messages: ChatMsg[], json: boolean, stream: boolean) {
+  async function call(
+    messages: ChatMsg[],
+    opts: { json: boolean; stream: boolean; thinking: boolean; reasoningEffort: string },
+  ) {
+    const body: Record<string, unknown> = {
+      model: MODEL,
+      messages,
+      stream: opts.stream,
+    };
+    if (opts.json) {
+      body.response_format = { type: 'json_object' };
+    }
+    if (opts.thinking) {
+      body.reasoning_effort = opts.reasoningEffort;
+      body.thinking = { type: 'enabled' };
+    }
     return fetch(DEEPSEEK_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        model: MODEL,
-        messages,
-        stream,
-        ...(json ? { response_format: { type: 'json_object' } } : {}),
-      }),
+      body: JSON.stringify(body),
     });
   }
 
   return {
     async complete(messages, opts) {
-      const res = await call(messages, opts?.json ?? false, false);
+      const res = await call(messages, {
+        json: opts?.json ?? false,
+        stream: false,
+        thinking: opts?.thinking ?? false,
+        reasoningEffort: opts?.reasoningEffort ?? 'high',
+      });
       if (!res.ok) {
         throw new Error(`DeepSeek error ${res.status}: ${await res.text()}`);
       }
       const data = await res.json();
-      const content = data?.choices?.[0]?.message?.content;
-      if (typeof content !== 'string') throw new Error('DeepSeek returned no content');
-      return content;
+      return extractContent(data);
     },
 
     async *stream(messages) {
-      const res = await call(messages, false, true);
+      const res = await call(messages, {
+        json: false,
+        stream: true,
+        thinking: false,
+        reasoningEffort: 'high',
+      });
       if (!res.ok || !res.body) {
         throw new Error(`DeepSeek stream error ${res.status}`);
       }

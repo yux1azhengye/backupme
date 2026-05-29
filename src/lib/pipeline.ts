@@ -76,6 +76,10 @@ export async function resolveNextQuestion(
 
 export async function distill(llm: LLMClient, answers: AnswerInput[]): Promise<Profile> {
   const pairs: QA[] = answers.map((a) => ({ q: a.questionText, a: a.answerText }));
-  const raw = await llm.complete(buildDistillMessages(pairs), { json: true });
+  const raw = await llm.complete(buildDistillMessages(pairs), {
+    json: true,
+    thinking: true,
+    reasoningEffort: 'high',
+  });
   return parseProfile(raw);
 }
