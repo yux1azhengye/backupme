@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Persona {
+  id            String        @id @default(cuid())
+  publicId      String        @unique
+  creatorToken  String        @unique
+  displayName   String
+  mode          String        @default("persona")
+  status        String        @default("answering") // answering | completed
+  answeredCount Int           @default(0)
+  profile       String?       // 蒸馏出的人格档案（JSON 字符串）
+  createdAt     DateTime      @default(now())
+  completedAt   DateTime?
+  answers       Answer[]
+  messages      ChatMessage[]
+}
+
+model Answer {
+  id           String   @id @default(cuid())
+  personaId    String
+  persona      Persona  @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  order        Int
+  dimension    String
+  kind         String   // backbone | followup
+  questionKey  String?
+  questionText String
+  type         String   // choice | text
+  answerText   String
+  createdAt    DateTime @default(now())
+
+  @@unique([personaId, order])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  personaId String
+  persona   Persona  @relation(fields: [personaId], references: [id], onDelete: Cascade)
+  sessionId String
+  role      String   // user | assistant
+  content   String
+  createdAt DateTime @default(now())
+}
