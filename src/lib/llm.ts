@@ -37,11 +37,8 @@ function extractStreamDelta(json: unknown): string {
   const delta = (json as { choices?: { delta?: { content?: string | null; reasoning_content?: string | null } }[] })
     ?.choices?.[0]?.delta;
   if (!delta) return '';
+  // 只输出正式回复；绝不把 reasoning_content（内心推理）展示给用户
   if (typeof delta.content === 'string' && delta.content.length > 0) return delta.content;
-  // v4-pro 思考模式流式可能只推 reasoning_content；对话请用 v4-flash，此处作兜底
-  if (typeof delta.reasoning_content === 'string' && delta.reasoning_content.length > 0) {
-    return delta.reasoning_content;
-  }
   return '';
 }
 

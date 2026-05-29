@@ -5,19 +5,16 @@ import { useParams } from 'next/navigation';
 
 interface Msg { role: 'user' | 'assistant'; content: string; }
 
-function sessionId(): string {
-  const key = 'dy_session';
-  let v = localStorage.getItem(key);
-  if (!v) {
-    v = Math.random().toString(36).slice(2) + Date.now().toString(36);
-    localStorage.setItem(key, v);
-  }
-  return v;
+function newSessionId(): string {
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
 }
 
 export default function ChatPage() {
   const params = useParams<{ publicId: string }>();
   const publicId = params.publicId;
+
+  // 每次打开页面都是新会话（不用 localStorage，避免串台、带上次话题）
+  const [sessionId] = useState(newSessionId);
 
   const [name, setName] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -40,6 +37,10 @@ export default function ChatPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  function startNewChat() {
+    window.location.reload();
+  }
+
   async function send() {
     const text = input.trim();
     if (!text || sending) return;
@@ -51,7 +52,7 @@ export default function ChatPage() {
       const res = await fetch(`/api/chat/${publicId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionId: sessionId(), message: text }),
+        body: JSON.stringify({ sessionId, message: text }),
       });
       if (!res.ok || !res.body) throw new Error();
       const reader = res.body.getReader();
@@ -92,10 +93,17 @@ export default function ChatPage() {
     <main className="min-h-screen flex flex-col max-w-xl mx-auto w-full px-4">
       <header className="flex items-center gap-3 py-4 border-b border-neutral-100">
         <div className="w-10 h-10 rounded-full bg-gradient-to-br from-neutral-200 to-neutral-400" />
-        <div>
+        <div className="flex-1 min-w-0">
           <div className="font-semibold text-sm">{name ?? '…'}</div>
           <div className="text-xs text-neutral-400">由 100 个问题蒸馏而成</div>
         </div>
+        <button
+          type="button"
+          onClick={startNewChat}
+          className="text-xs text-neutral-500 border border-neutral-200 rounded-full px-3 py-1.5 hover:border-neutral-400 transition shrink-0"
+        >
+          新对话
+        </button>
       </header>
 
       <div className="flex-1 overflow-y-auto py-4 flex flex-col gap-3">

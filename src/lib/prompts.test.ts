@@ -19,6 +19,8 @@ describe('buildChatSystemPrompt', () => {
     expect(sys).toContain('说真的');
     expect(sys).toContain('不谈家庭矛盾');
     expect(sys).toContain('第一人称');
+    expect(sys).toContain('不要输出');
+    expect(sys).not.toContain('reasoning');
   });
 });
 
