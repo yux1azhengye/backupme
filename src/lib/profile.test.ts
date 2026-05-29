@@ -17,7 +17,8 @@ describe('validateProfile', () => {
   });
 
   it('rejects when a key is missing', () => {
-    const { boundaries, ...rest } = valid;
+    const rest = { ...valid };
+    delete (rest as Partial<typeof valid>).boundaries;
     expect(() => validateProfile(rest)).toThrow(/boundaries/);
   });
 
