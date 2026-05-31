@@ -27,9 +27,25 @@ const DISTILL_MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-v4-pro';
 const FAST_MODEL = process.env.DEEPSEEK_CHAT_MODEL ?? 'deepseek-v4-flash';
 
 function extractContent(data: unknown): string {
-  const msg = (data as { choices?: { message?: { content?: string } }[] })?.choices?.[0]?.message;
+  const msg = (data as {
+    choices?: { message?: { content?: string | null; reasoning_content?: string | null } }[];
+  })?.choices?.[0]?.message;
   const content = msg?.content;
-  if (typeof content === 'string' && content.trim() !== '') return content;
+  if (typeof content === 'string' && content.trim() !== '') return content.trim();
+
+  // thinking + json 模式下，偶发正式 content 为空，JSON 在 reasoning 末尾
+  const reasoning = msg?.reasoning_content;
+  if (typeof reasoning === 'string' && reasoning.trim()) {
+    const fenced = /```(?:json)?\s*([\s\S]*?)\s*```/i.exec(reasoning);
+    if (fenced?.[1]?.trim()) return fenced[1].trim();
+    const start = reasoning.indexOf('{');
+    const end = reasoning.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      const candidate = reasoning.slice(start, end + 1).trim();
+      if (candidate.startsWith('{')) return candidate;
+    }
+  }
+
   throw new Error('DeepSeek returned no content');
 }
 

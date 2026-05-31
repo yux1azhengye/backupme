@@ -1,7 +1,7 @@
 import type { Dimension, QuestionType } from './types';
 import type { LLMClient } from './llm';
 import type { Profile } from './profile';
-import { parseProfile } from './profile';
+import { parseProfileWithFallback } from './profile';
 import { buildPlan, TOTAL_QUESTIONS } from './plan';
 import { BACKBONE_QUESTIONS, DIMENSION_LABEL, FALLBACK_FOLLOWUPS } from './questions';
 import { buildDistillMessages, buildFollowupMessages, type QA } from './prompts';
@@ -81,5 +81,5 @@ export async function distill(llm: LLMClient, answers: AnswerInput[]): Promise<P
     thinking: true,
     reasoningEffort: 'high',
   });
-  return parseProfile(raw);
+  return parseProfileWithFallback(raw);
 }

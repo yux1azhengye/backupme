@@ -16,6 +16,8 @@ model Persona {
   status        String        @default("answering") // answering | completed
   answeredCount Int           @default(0)
   profile       String?       // 蒸馏出的人格档案（JSON 字符串）
+  easterEggTrigger String?    // 隐藏彩蛋触发词（仅创建者设置，不进 profile）
+  easterEggReply   String?    // 触发后的回应
   createdAt     DateTime      @default(now())
   completedAt   DateTime?
   answers       Answer[]

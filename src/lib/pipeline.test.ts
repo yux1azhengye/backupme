@@ -16,8 +16,17 @@ function fakeLLM(opts: { complete?: (m: ChatMsg[]) => string; fail?: boolean }):
 }
 
 const validProfileJson = JSON.stringify({
+  version: 2,
   summary: 's', personality: 'p', values: 'v', voice: 'vo',
   experiences: 'e', stances: 'st', boundaries: 'b',
+  layer0Rules: 'r0', partA: 'pa', layer1Identity: 'l1', layer2Style: 'l2',
+  layer3Emotion: 'l3', layer4Social: 'l4', layer5Boundaries: 'l5',
+  expressionDna: 'dna', sceneExamples: 'sc', antiPatterns: 'ap',
+  dialogueFewShots: [
+    { user: 'u1', assistant: 'a1' },
+    { user: 'u2', assistant: 'a2' },
+    { user: 'u3', assistant: 'a3' },
+  ],
 });
 
 function answersForBackgroundBackbone(): AnswerInput[] {
@@ -65,6 +74,7 @@ describe('distill', () => {
       { dimension: 'voice', questionText: '口头禅', answerText: '说真的' },
     ]);
     expect(profile.summary).toBe('s');
+    expect(profile.version).toBe(2);
   });
 
   it('throws when the model returns invalid profile JSON', async () => {

@@ -23,3 +23,20 @@ html, body {
   @apply inline-flex items-center justify-center rounded-full bg-white text-[#1d1d1f]
     border border-neutral-200 px-6 py-3 text-sm font-medium transition active:scale-[0.98];
 }
+
+@layer utilities {
+  .spinner {
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 2px solid #e5e5e5;
+    border-top-color: #1d1d1f;
+    border-radius: 50%;
+    animation: dy-spin 0.75s linear infinite;
+  }
+}
+
+@keyframes dy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

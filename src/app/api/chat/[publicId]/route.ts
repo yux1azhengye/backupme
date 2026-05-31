@@ -1,7 +1,8 @@
 import { prisma } from '@/lib/prisma';
 import { getLLMClient, type ChatMsg } from '@/lib/llm';
-import { parseProfile } from '@/lib/profile';
-import { buildChatSystemPrompt } from '@/lib/prompts';
+import { parseProfile, extractEasterEgg } from '@/lib/profile';
+import { buildChatSystemPrompt, selectFewShotSamples } from '@/lib/prompts';
+import type { Dimension } from '@/lib/types';
 
 export const maxDuration = 120;
 
@@ -63,6 +64,31 @@ export async function POST(
 
   const profile = parseProfile(persona.profile);
 
+  const easterEgg =
+    extractEasterEgg(profile) ??
+    (persona.easterEggTrigger && persona.easterEggReply
+      ? { trigger: persona.easterEggTrigger, reply: persona.easterEggReply }
+      : null);
+
+  let voiceSamples: { q: string; a: string }[] = [];
+  try {
+    const answerRows = await prisma.answer.findMany({
+      where: { personaId: persona.id },
+      orderBy: { order: 'asc' },
+      select: { questionText: true, answerText: true, dimension: true, kind: true },
+    });
+    voiceSamples = selectFewShotSamples(
+      answerRows.map((r) => ({
+        q: r.questionText,
+        a: r.answerText,
+        dimension: r.dimension as Dimension,
+        kind: r.kind,
+      })),
+    );
+  } catch (e) {
+    console.error('[chat] load voice samples failed', e);
+  }
+
   // 先落库本条用户消息，再拉历史（同一会话内按时间顺序）
   try {
     await persistMessage(persona.id, sessionId, 'user', message);
@@ -84,7 +110,7 @@ export async function POST(
   const priorTurns = buildTurns(dbRows, clientHistory).filter((t) => t.content !== message);
 
   const messages: ChatMsg[] = [
-    { role: 'system', content: buildChatSystemPrompt(persona.displayName, profile) },
+    { role: 'system', content: buildChatSystemPrompt(persona.displayName, profile, voiceSamples, easterEgg) },
     ...priorTurns.map((t) => ({ role: t.role, content: t.content })),
     { role: 'user', content: message },
   ];

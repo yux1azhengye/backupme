@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 export default function Home() {
   const router = useRouter();
   const [name, setName] = useState('');
+  const [slug, setSlug] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -20,10 +21,13 @@ export default function Home() {
       const res = await fetch('/api/persona', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ displayName: name.trim() }),
+        body: JSON.stringify({
+          displayName: name.trim(),
+          slug: slug.trim() || undefined,
+        }),
       });
-      if (!res.ok) throw new Error('创建失败');
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error ?? '创建失败');
       localStorage.setItem('dy_creator', JSON.stringify({ id: data.id, token: data.creatorToken }));
       router.push(`/answer?id=${data.id}&token=${data.creatorToken}`);
     } catch (e) {
@@ -39,7 +43,7 @@ export default function Home() {
         用 100 个问题，提炼出一个能和别人对话的你。
       </p>
 
-      <div className="mt-10 w-full max-w-sm">
+      <div className="mt-10 w-full max-w-sm space-y-3">
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -48,8 +52,19 @@ export default function Home() {
             outline-none focus:border-neutral-400 transition"
           onKeyDown={(e) => e.key === 'Enter' && start()}
         />
-        {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
-        <button onClick={start} disabled={loading} className="btn-ink mt-5 w-full">
+        <input
+          value={slug}
+          onChange={(e) => setSlug(e.target.value)}
+          placeholder="分享链接昵称（可选，如 xiaoming）"
+          className="w-full rounded-2xl border border-neutral-200 px-4 py-3 text-center text-sm
+            outline-none focus:border-neutral-400 transition"
+          onKeyDown={(e) => e.key === 'Enter' && start()}
+        />
+        <p className="text-xs text-neutral-400">
+          链接形如 /p/你的昵称；若已被占用会自动加随机后缀。
+        </p>
+        {error && <p className="text-sm text-red-500">{error}</p>}
+        <button onClick={start} disabled={loading} className="btn-ink w-full">
           {loading ? '正在创建…' : '开始蒸馏'}
         </button>
       </div>
